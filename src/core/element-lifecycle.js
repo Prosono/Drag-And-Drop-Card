@@ -191,6 +191,7 @@ const lifecycleMethods = {
       document.addEventListener('visibilitychange', this.__onVis);
 
       this._toggleEditMode(false);
+      this._attachDashboardNavigationListeners_?.();
 
       if (!this.__visObs) {
         const io = new IntersectionObserver((entries) => {
@@ -282,6 +283,7 @@ const lifecycleMethods = {
         this.removeEventListener('ddc-api-request', this.__dashboardApiRequestHandler);
       }
       try { this._clearBubblePopupHashListeners_?.(); } catch {}
+      this._detachDashboardNavigationListeners_?.();
 
       try {
         this._detachTabsAutoReturnListeners_?.();
@@ -322,8 +324,7 @@ const lifecycleMethods = {
       try { this._removeEmptyPlaceholderCentering_?.(); } catch {}
       try { this._destroySelectionArrangeToolbar_?.(); } catch {}
 
-      this.__touchPanCleanup?.();
-      this.__touchPanCleanup = null;
+      this._uninstallTouchPan_?.();
       this.__lpCleanup?.();
 
       try { this.__visObs?.disconnect?.(); } catch {}

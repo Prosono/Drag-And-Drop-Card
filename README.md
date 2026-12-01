@@ -165,7 +165,7 @@ debug: false                           # verbose console logs
 Now:
 
 - **Long-press** on blank canvas (≈1s) **or** **double-click** an empty area to enter **Edit Mode**.
-- **Touch navigation:** drag with one finger to pan horizontally, vertically, or diagonally, including in Edit Mode. In Edit Mode, pan from blank canvas; tap a card to select it, drag the card to move it, or drag its resize handles. Edit and delete buttons remain directly tappable. Outside Edit Mode, normal taps still operate cards. Sliders and thermostat dials keep their own touch-drag gestures, so adjusting a value does not pan the dashboard.
+- **Touch navigation:** swipe to scroll with the browser’s native momentum in view mode. Sliders, thermostat dials, and other card controls handle their own gestures. In Edit Mode, drag a blank area to pan, tap a card to select it, drag it to move it, or use its resize handles. Edit and delete buttons remain directly tappable.
 - **Add a card on touch:** in Edit Mode, hold a blank area until the progress ring completes, then drag to mark an area and release to open the card picker. Moving before the hold completes pans instead. Lift your finger after entering Edit Mode, then hold again to start marking an area. Mouse drag selection is unchanged.
 - Use the **toolbar** to **Add** cards, **Import/Export**, **Apply**, or **Exit** edit mode.
 - **Ctrl/Cmd + S** applies (saves) the layout while in edit mode.
@@ -228,6 +228,25 @@ hide_tabs_when_single: true
 - The card remembers the **last active tab** per `storage_key`.
 - Reorder tabs with the up/down controls in **Dashboard Settings → Tabs**.
 - When there is only one tab and `hide_tabs_when_single: true`, the tab bar is hidden.
+- Enable **Dashboard Settings → Tabs → Hide tab bar in view mode** to show the built-in navigation only while editing. The YAML option is `hide_tab_bar_in_view_mode: true`.
+- Enable **Dashboard Settings → Layers → Hide Layers button in view mode** to hide just the button while keeping layer visibility active. The YAML option is `hide_layers_button_in_view_mode: true`.
+
+### Navigate from your own button
+
+Place a Home Assistant button or `custom:button-card` on the canvas. Set its tap action to `navigate` and use the tab **ID** from the dashboard's tab definitions. [Home Assistant dashboard actions](https://www.home-assistant.io/dashboards/actions/)
+
+```yaml
+type: custom:button-card
+name: Media
+icon: mdi:television
+tap_action:
+  action: navigate
+  navigation_path: '#ddc-tab=media&ddc-key=multi_tab_example'
+```
+
+`ddc-key` targets a DDC card by `storage_key`. The shorter `#ddc-tab=media` applies to every DDC card in the current view that has the `media` tab. For a link from another view, put the destination view path before `#`, for example `/lovelace/home#ddc-tab=media`.
+
+The Layers menu has **Show all** and **Hide all** actions. Use `#ddc-layers=all` or `#ddc-layers=none` as the navigation path for your own button. Add `&ddc-key=multi_tab_example` to target a specific card. Cards without a layer remain visible under their normal visibility rules.
 
 ---
 
@@ -335,6 +354,8 @@ Below is a summary of the main configuration options. Many have reasonable defau
 | `tabs_size`                    | number    | `100`                      | Tab bar scale as a percentage from `80` to `140`. |
 | `default_tab`                  | string    | first tab id / `'default'` | Default tab id when the card loads. |
 | `hide_tabs_when_single`        | boolean   | `true`                     | Hide tab bar when there is only one tab. |
+| `hide_tab_bar_in_view_mode`    | boolean   | `false`                    | Show built-in navigation only while editing. |
+| `hide_layers_button_in_view_mode` | boolean | `false`                 | Show the Layers button only while editing. |
 | `card_shadow`                  | boolean   | `false`                    | Apply a drop shadow to card wrappers. |
 | `hide_HA_Header`               | boolean   | `false`                    | Hide the Home Assistant top header while in this card. |
 | `hide_HA_Sidebar`              | boolean   | `false`                    | Hide the Home Assistant sidebar while in this card. |
@@ -570,7 +591,9 @@ These are the most important option keys for an LLM to know:
 | `sidebar_accent` | string | `blue`, `cyan`, `purple`, `amber`, `green` |
 | `default_tab` | string | Default active tab id |
 | `hide_tabs_when_single` | boolean | Hide tabs if only one exists |
+| `hide_tab_bar_in_view_mode` | boolean | Show built-in navigation only while editing |
 | `layers_enabled` | boolean | Enable layer-based visibility |
+| `hide_layers_button_in_view_mode` | boolean | Show the Layers button only while editing |
 | `layers` | array | Layer definitions |
 | `background_mode` | string | `none`, `image`, `particles`, `youtube` |
 | `background_image` | object | Image background settings |
@@ -674,7 +697,7 @@ The target must be an existing tab **ID**, not its label. An invalid ID rejects 
 
 Navigation affects only this DDC instance in this browser. It remembers the last tab using the existing browser preference for the dashboard's `storage_key`, but never writes `active_tab` to the backend or Lovelace config—even with `{ persist: true }`. With a mixed `setMany()` call, only the ordinary settings are persisted. `settings.list()` identifies `active_tab` with `runtime: true`.
 
-Listen on the DDC host for completed switches from API calls, the tab bar, or automatic return:
+Listen on the DDC host for completed switches from API calls, the tab bar, automatic return, or URL navigation:
 
 ```js
 const onTabChanged = (event) => {
@@ -687,7 +710,7 @@ ddc.card.addEventListener('ddc:active-tab-changed', onTabChanged);
 return () => ddc.card.removeEventListener('ddc:active-tab-changed', onTabChanged);
 ```
 
-The event bubbles and crosses shadow boundaries (`composed: true`). `reason` is `api`, `tab-change`, or `auto-return` for these paths. No event is emitted for a no-op or a transition superseded by a newer navigation. For listeners outside the card, use `event.target` to distinguish DDC instances; dashboards may share a `storage_key`.
+The event bubbles and crosses shadow boundaries (`composed: true`). `reason` is `api`, `tab-change`, `auto-return`, or `url`. The event fires only when a tab switch completes. For listeners outside the card, use `event.target` to distinguish DDC instances that share a `storage_key`.
 
 A “Back to Home” button inside an HTML card can use:
 

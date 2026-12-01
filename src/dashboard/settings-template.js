@@ -1103,6 +1103,11 @@ export function getDashboardSettingsTemplate(screenSaverStyleOptionsHtml = '') {
         <button type="button" class="btn" id="ddc-open-sidebar-from-tabs">Configure left sidebar</button>
       </div>
 
+      <div class="setting"><div class="row">
+        <label for="ddc-setting-hideTabBarInViewMode">Hide tab bar in view mode</label>
+        <ha-switch id="ddc-setting-hideTabBarInViewMode"></ha-switch>
+      </div><div class="hint">Shows built-in navigation only while editing. Dashboard buttons can still switch tabs.</div></div>
+
       <div class="setting" role="group" aria-labelledby="lbl-tabs-size">
         <div class="row">
           <div class="title">
@@ -1287,6 +1292,11 @@ export function getDashboardSettingsTemplate(screenSaverStyleOptionsHtml = '') {
         </div>
         <div class="hint">Shows the Layers label and active count beside the icon. Off keeps the layer button compact.</div>
       </div>
+
+      <div class="setting"><div class="row">
+        <label for="ddc-setting-hideLayersButtonInViewMode">Hide Layers button in view mode</label>
+        <ha-switch id="ddc-setting-hideLayersButtonInViewMode"></ha-switch>
+      </div><div class="hint">Keeps the current layer selection and shows the Layers button while editing.</div></div>
 
       <div id="ddc-layers-list" class="setting" aria-live="polite"></div>
 

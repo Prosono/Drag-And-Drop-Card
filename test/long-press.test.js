@@ -71,6 +71,37 @@ for (const type of ['pointerup', 'pointercancel', 'blur', 'pagehide', 'location-
   });
 }
 
+for (const type of ['touchmove', 'touchend', 'touchcancel']) {
+  test(`${type} cancels the view-mode hold if the browser omits the corresponding pointer event`, t => {
+    const f = setup(t);
+    f.down(1);
+    const touches = type === 'touchmove' ? [{ clientX: 100, clientY: 100 }] : [];
+    f.win.emit(type, { type, touches });
+    assert.equal(f.rings.size, 0);
+    f.finish();
+    assert.equal(f.host.toggles, 0);
+  });
+}
+
+test('view-mode touch holds enter edit mode only on blank canvas', t => {
+  const f = setup(t);
+  f.host._emptySpaceAt_ = () => false;
+  f.down(1);
+  f.finish();
+  assert.equal(f.host.editMode, false);
+  f.win.emit('pointerup', { pointerId: 1 });
+
+  f.host._emptySpaceAt_ = () => true;
+  f.down(2);
+  f.finish();
+  assert.equal(f.host.editMode, true);
+  f.win.emit('pointerup', { pointerId: 2 });
+
+  f.down(3);
+  f.finish();
+  assert.equal(f.host.toggles, 1);
+});
+
 test('restricted users see no ring, and access is checked again at completion', t => {
   const f = setup(t); f.host.allowed = false; f.down(1);
   assert.equal(f.rings.size, 0); assert.equal(f.timers.size, 0);

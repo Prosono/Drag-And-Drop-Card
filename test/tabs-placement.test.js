@@ -186,6 +186,33 @@ test('layer menu keeps the tab bar fixed when the only tab is hidden', () => {
   assert.equal(attributes.has('ddc-top-tabs-fixed-canvas'), true);
 });
 
+test('view-mode tab and layer controls can be hidden independently and return when editing', () => {
+  const { harness, classes } = createHarness({
+    tabs: [{ id: 'home' }, { id: 'lights' }],
+    hasLayerMenu: true,
+  });
+  harness.hideLayersButtonInViewMode = true;
+  assert.equal(harness._shouldRenderLayersButton_(), false);
+  assert.equal(harness._shouldRenderTabBar_(), true);
+
+  harness.hideTabBarInViewMode = true;
+  harness._syncTabsPlacement_();
+  assert.equal(harness._shouldRenderTabBar_(), false);
+  assert.equal(classes.has('ddc-fixed-canvas-tabs-top'), false);
+
+  harness.editMode = true;
+  harness._syncTabsPlacement_();
+  assert.equal(harness._shouldRenderLayersButton_(), true);
+  assert.equal(harness._shouldRenderTabBar_(), true);
+  assert.equal(classes.has('ddc-edit-canvas-tabs-top'), true);
+
+  harness.editMode = false;
+  harness.hideTabBarInViewMode = false;
+  harness.tabs = [{ id: 'home' }];
+  harness.hideTabsWhenSingle = true;
+  assert.equal(harness._shouldRenderTabBar_(), false);
+});
+
 test('tabs can be moved earlier and later without mutating the source list', () => {
   const source = [{ id: 'home' }, { id: 'energy' }, { id: 'media' }];
 

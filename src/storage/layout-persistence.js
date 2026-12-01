@@ -641,8 +641,8 @@ const persistenceMethods = {
       const saved = await this._persistThisCardConfigToStorage_?.({ configPatch: options });
       if (!saved) await this._persistOptionsToYaml?.(options, { noDownload: true });
     } catch (error) {
-      // YAML dashboards can be read-only. The backend snapshot is already saved.
-      this._dbgPush?.('save', 'Settings saved to backend; Lovelace mirror unavailable', { error: String(error) });
+      // YAML dashboards can be read-only. The authoritative snapshot is already saved.
+      this._dbgPush?.('save', 'Settings saved; Lovelace mirror unavailable', { error: String(error) });
     }
   },
 
@@ -758,7 +758,11 @@ const persistenceMethods = {
 
     if (!isCurrentSave()) return false;
     try { this._writeRuntimeLayoutCache_?.(payload, saveStorageKey); } catch {}
-    try { localStorage.setItem(`ddc_local_${saveStorageKey || 'default'}`, JSON.stringify(payload)); } catch {}
+    let savedLocally = false;
+    try {
+      localStorage.setItem(`ddc_local_${saveStorageKey || 'default'}`, JSON.stringify(payload));
+      savedLocally = true;
+    } catch {}
 
     if (blockBackendWrite) {
       this.__dirty = true;
@@ -768,10 +772,12 @@ const persistenceMethods = {
       return false;
     }
 
-    if (!saveStorageKey) { if (!silent) this._toast('Saved locally (no storage_key set).');
-      this._recordLastSyncedDashboardPayload_(saveStorageKey, payload);
-      this.__dirty = false; this._updateApplyBtn();
-      return true; }
+    if (!saveStorageKey || !this._backendOK) {
+      this.__dirty = !savedLocally;
+      this._updateApplyBtn?.();
+      if (!silent) this._toast?.(savedLocally ? 'Saved in this browser.' : 'Browser storage could not save this dashboard.');
+      return savedLocally;
+    }
 
     try {
       await this._saveLayoutToBackend(saveStorageKey, payload);

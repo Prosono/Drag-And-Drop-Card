@@ -7,6 +7,13 @@
 
 import { normalizeStorageMode, lovelaceLayoutSnapshot } from '../storage/storage-mode.js';
 
+const persistedCanvasOptionKeys = [
+  'container_size_mode', 'container_fixed_width', 'container_fixed_height',
+  'container_preset', 'container_preset_orientation', 'auto_resize_cards',
+  'container_background', 'apply_background_to_page',
+  'background_mode', 'background_image', 'background_particles', 'background_youtube',
+];
+
 export function mergeInitialLayoutOptions(baseline, overrides, normalize = value => value) {
   return { ...normalize(baseline), ...normalize(overrides) };
 }
@@ -387,22 +394,20 @@ const initialLoadMethods = {
 
         this._setDashboardPackages_(saved?.packages || []);
 
-        // Snapshot of YAML before we overlay anything
-        const yamlCfg = { ...(this._config || {}) };
-
-        // Resolve both sources before applying effects. YAML keeps precedence,
-        // while normalization of each source resolves legacy aliases first.
+        // The live config also contains defaults and options from previous loads.
+        const normalizeOptions = options => this._normalizeDashboardOptions_?.(options, { forceAutoResize: true }) || options;
+        const yamlCfg = normalizeOptions(this.__lastSetConfigSource || this._config || {});
         const { storage_key: ignoredStorageKey, ...persistedOptions } = saved?.options || {};
         const baselineOptions = saved?.options
-          ? persistedOptions
+          ? normalizeOptions(persistedOptions)
           : (typeof saved?.grid === 'number' ? { grid: saved.grid } : {});
 
-        // 2) Overlay explicit YAML options (take precedence)
+        // Retain explicit card options, including the defaults for older snapshots.
         const overrideKeys = [
-          'storage_key','edit_permissions','grid','drag_live_snap','auto_save','auto_save_debounce',
-          'container_radius','container_border','container_background','card_background','card_overflow','card_shadow','card_shadow_intensity','debug','disable_overlap',
+          'edit_permissions','grid','drag_live_snap','auto_save','auto_save_debounce',
+          'container_radius','container_border','container_background','apply_background_to_page','card_background','card_overflow','card_shadow','card_shadow_intensity','debug','disable_overlap',
           'container_size_mode','container_fixed_width','container_fixed_height',
-          'container_preset','container_preset_orientation','tabs','tabs_position','tabs_size','tabs_center_on_canvas','tabs_style','default_tab','hide_tabs_when_single','tabs_auto_return_enabled','tabs_auto_return_tab','tabs_auto_return_delay','sidebar_enabled','sidebar_type','sidebar_appearance','sidebar_items','sidebar_header','sidebar_canvas_height','sidebar_cards','layers_enabled','layers_button_details','layers', 'auto_resize_cards', 'auto_viewport_max_width', 'auto_scale_max', 'optimize_for_mobile', 'mobile_dynamic_behavior', 'do_not_resize_text', 'outer_grid_buffer', 'outer_grid_buffer_cells', 'play-loading_animation', 'dashboard_theme_enabled', 'dashboard_theme', 'dashboard_theme_override_all_design', 'background_mode', 'background_image', 'background_particles', 'background_youtube', 'responsive_viewports', 'responsive_viewport_aspect_locks',
+          'container_preset','container_preset_orientation','tabs','tabs_position','tabs_size','tabs_center_on_canvas','tabs_style','default_tab','hide_tabs_when_single','hide_tab_bar_in_view_mode','tabs_auto_return_enabled','tabs_auto_return_tab','tabs_auto_return_delay','sidebar_enabled','sidebar_type','sidebar_appearance','sidebar_items','sidebar_header','sidebar_canvas_height','sidebar_cards','layers_enabled','layers_button_details','hide_layers_button_in_view_mode','layers', 'auto_resize_cards', 'auto_viewport_max_width', 'auto_scale_max', 'optimize_for_mobile', 'mobile_dynamic_behavior', 'do_not_resize_text', 'outer_grid_buffer', 'outer_grid_buffer_cells', 'play-loading_animation', 'dashboard_theme_enabled', 'dashboard_theme', 'dashboard_theme_override_all_design', 'background_mode', 'background_image', 'background_particles', 'background_youtube', 'responsive_viewports', 'responsive_viewport_aspect_locks',
           // Ensure screen saver settings from YAML override persisted options on reload. Without
           // including these keys, the screensaver delay can become stuck because the overlay
           // of YAML values never occurs. Adding them keeps behaviour consistent with other
@@ -412,6 +417,12 @@ const initialLoadMethods = {
         const cfgOpts = {};
         for (const k of overrideKeys) {
           if (yamlCfg[k] !== undefined) cfgOpts[k] = yamlCfg[k];
+        }
+        if (!useLovelace) {
+          // A DDC save or import owns canvas settings even if its Lovelace mirror is stale.
+          for (const key of persistedCanvasOptionKeys) {
+            if (baselineOptions[key] !== undefined) delete cfgOpts[key];
+          }
         }
         const collectSavedLayoutTabIds = (source = null, out = new Set()) => {
           if (!source) return out;
@@ -448,10 +459,7 @@ const initialLoadMethods = {
             delete cfgOpts.tabs_position;
           }
         }
-        const mergedOptions = mergeInitialLayoutOptions(
-          baselineOptions, cfgOpts,
-          options => this._normalizeDashboardOptions_?.(options, { forceAutoResize: true }) || options
-        );
+        const mergedOptions = mergeInitialLayoutOptions(baselineOptions, cfgOpts);
         if (Object.keys(mergedOptions).length) this._applyImportedOptions(mergedOptions, true);
         if (!loadingAnimation) loadingAnimation = this._beginDashboardLoadingAnimation_?.();
 
@@ -552,6 +560,7 @@ const initialLoadMethods = {
           this._updateApplyBtn?.();
           this._resetLayoutHistory_?.('load');
           try { this._renderTabs(); this._renderLayersBar_?.(); this._applyActiveTab(); } catch {}
+          this._applyPendingDashboardNavigation_?.();
           // Reevaluate visibility after the layout has been built. Cards with
           // visibility conditions will hide themselves when not in edit mode.
           try { this._applyVisibility_(); } catch {}

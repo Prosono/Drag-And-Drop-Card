@@ -387,7 +387,7 @@ const designImportExportMethods = {
       'container_preset','container_preset_orientation',
   
       // Tabs
-      'tabs','tabs_position','tabs_size','tabs_center_on_canvas','tabs_style','default_tab','hide_tabs_when_single','sidebar_enabled','sidebar_type','sidebar_appearance','sidebar_items','sidebar_style','sidebar_density','sidebar_accent','sidebar_header','sidebar_canvas_height','sidebar_cards','sidebar_home_image','sidebar_calendar_entities','layers_enabled','layers_button_details',
+      'tabs','tabs_position','tabs_size','tabs_center_on_canvas','tabs_style','default_tab','hide_tabs_when_single','hide_tab_bar_in_view_mode','sidebar_enabled','sidebar_type','sidebar_appearance','sidebar_items','sidebar_style','sidebar_density','sidebar_accent','sidebar_header','sidebar_canvas_height','sidebar_cards','sidebar_home_image','sidebar_calendar_entities','layers_enabled','layers_button_details','hide_layers_button_in_view_mode',
       'layers',
   
       // HA chrome
@@ -504,6 +504,8 @@ const designImportExportMethods = {
         runtimeImportedOptions.tabs_position = runtimeImportedOptions.tabs_position ?? compatTabsPosition;
         runtimeImportedOptions.default_tab = runtimeImportedOptions.default_tab ?? compatDefaultTab;
         runtimeImportedOptions.hide_tabs_when_single = runtimeImportedOptions.hide_tabs_when_single ?? compatHideSingle;
+        runtimeImportedOptions.hide_tab_bar_in_view_mode ??= false;
+        runtimeImportedOptions.hide_layers_button_in_view_mode ??= false;
         if (!ADOPT_IMPORTED_STORAGE_KEY) delete runtimeImportedOptions.storage_key;
         delete runtimeImportedOptions.storage_mode;
   
@@ -695,7 +697,9 @@ const designImportExportMethods = {
         // ---- SAVE LAYOUT ----
         try {
           if (this._saveTimer) clearTimeout(this._saveTimer);
-          await this._saveLayout(true);  // NOTE: ensure _saveLayout returns {…, tabId} per card
+          if (await this._saveLayout(true) === false) {
+            throw new Error('The imported dashboard could not be saved.');
+          }
           this.requestUpdate?.();
           this._toast?.('Design imported & saved.');
         } catch (e) {

@@ -85,6 +85,7 @@ const dashboardApiMethods = {
       tabs_center_on_canvas: !!this.tabsCenterOnCanvas,
       default_tab: this.defaultTab,
       hide_tabs_when_single: !!this.hideTabsWhenSingle,
+      hide_tab_bar_in_view_mode: !!this.hideTabBarInViewMode,
       tabs_auto_return_enabled: !!this.tabsAutoReturnEnabled,
       tabs_auto_return_tab: this._resolveTabsAutoReturnTarget_?.(this.tabsAutoReturnTab) || this.tabsAutoReturnTab || this.defaultTab,
       tabs_auto_return_delay: this._normalizeTabsAutoReturnDelay_?.(this.tabsAutoReturnDelay) || this.tabsAutoReturnDelay,
@@ -97,6 +98,7 @@ const dashboardApiMethods = {
       sidebar_cards: this._cloneJson_(this._normalizeSidebarCards_(this.sidebarCards || cfg.sidebar_cards || [])),
       layers_enabled: !!this.layersEnabled,
       layers_button_details: !!this.layersButtonDetails,
+      hide_layers_button_in_view_mode: !!this.hideLayersButtonInViewMode,
       layers: this._cloneJson_(this.layers || []),
 
       // Background (image | particles | youtube | none)
@@ -239,6 +241,9 @@ const dashboardApiMethods = {
     if ('layers_button_details' in opts || 'show_layer_button_details' in opts || 'layersButtonDetails' in opts) {
       this.layersButtonDetails = !!(opts.layers_button_details ?? opts.show_layer_button_details ?? opts.layersButtonDetails);
     }
+    if ('hide_layers_button_in_view_mode' in opts) {
+      this.hideLayersButtonInViewMode = !!opts.hide_layers_button_in_view_mode;
+    }
     if ('layers' in opts) {
       this._setDashboardLayers_(opts.layers || [], { refresh: false, persist: true });
     } else if ('layers_enabled' in opts || 'enable_layers' in opts) {
@@ -325,6 +330,9 @@ const dashboardApiMethods = {
     }
     if ('hide_tabs_when_single' in opts) {
       this.hideTabsWhenSingle = opts.hide_tabs_when_single !== false;
+    }
+    if ('hide_tab_bar_in_view_mode' in opts) {
+      this.hideTabBarInViewMode = !!opts.hide_tab_bar_in_view_mode;
     }
     if ('tabs_auto_return_enabled' in opts) {
       this.tabsAutoReturnEnabled = !!opts.tabs_auto_return_enabled;
@@ -415,13 +423,13 @@ const dashboardApiMethods = {
       this._updateStoreBadge?.();
       this._applyAutoScale?.();
     }
-    if ('tabs_center_on_canvas' in opts || 'tabs' in opts || 'default_tab' in opts || 'hide_tabs_when_single' in opts || 'tabs_position' in opts || 'tabs_size' in opts || 'tabs_style' in opts || 'tabs_auto_return_enabled' in opts || 'tabs_auto_return_tab' in opts || 'tabs_auto_return_delay' in opts || 'sidebar_enabled' in opts || 'sidebar_type' in opts || 'sidebarType' in opts || 'sidebar_items' in opts || 'sidebar_content' in opts || 'sidebar_appearance' in opts || 'sidebar_style' in opts || 'sidebar_density' in opts || 'sidebar_accent' in opts || 'sidebar_header' in opts || 'sidebar_header_type' in opts || 'sidebar_canvas_height' in opts || 'sidebar_cards' in opts || 'sidebar_home_image' in opts || 'sidebar_house_image' in opts || 'sidebar_home_image_url' in opts || 'sidebar_calendar_entities' in opts || 'sidebar_calendars' in opts) {
+    if ('tabs_center_on_canvas' in opts || 'tabs' in opts || 'default_tab' in opts || 'hide_tabs_when_single' in opts || 'hide_tab_bar_in_view_mode' in opts || 'tabs_position' in opts || 'tabs_size' in opts || 'tabs_style' in opts || 'tabs_auto_return_enabled' in opts || 'tabs_auto_return_tab' in opts || 'tabs_auto_return_delay' in opts || 'sidebar_enabled' in opts || 'sidebar_type' in opts || 'sidebarType' in opts || 'sidebar_items' in opts || 'sidebar_content' in opts || 'sidebar_appearance' in opts || 'sidebar_style' in opts || 'sidebar_density' in opts || 'sidebar_accent' in opts || 'sidebar_header' in opts || 'sidebar_header_type' in opts || 'sidebar_canvas_height' in opts || 'sidebar_cards' in opts || 'sidebar_home_image' in opts || 'sidebar_house_image' in opts || 'sidebar_home_image_url' in opts || 'sidebar_calendar_entities' in opts || 'sidebar_calendars' in opts) {
       this._renderTabs?.();
       this._renderSidebar_?.();
       this._applyActiveTab?.();
       this._syncTabsWidth_?.();
     }
-    if ('layers' in opts || 'layers_enabled' in opts || 'enable_layers' in opts || 'layers_button_details' in opts || 'show_layer_button_details' in opts || 'layersButtonDetails' in opts) {
+    if ('layers' in opts || 'layers_enabled' in opts || 'enable_layers' in opts || 'layers_button_details' in opts || 'hide_layers_button_in_view_mode' in opts || 'show_layer_button_details' in opts || 'layersButtonDetails' in opts) {
       this._renderLayersBar_?.();
       this._applyActiveTab?.();
     }
@@ -477,6 +485,7 @@ const dashboardApiMethods = {
       tabs_style: { type: 'object' },
       default_tab: { type: 'string' },
       hide_tabs_when_single: { type: 'boolean' },
+      hide_tab_bar_in_view_mode: { type: 'boolean' },
       tabs_auto_return_enabled: { type: 'boolean' },
       active_tab: { type: 'string', runtime: true },
       tabs_auto_return_tab: { type: 'string' },
@@ -489,6 +498,7 @@ const dashboardApiMethods = {
       sidebar_cards: { type: 'array' },
       layers_enabled: { type: 'boolean' },
       layers_button_details: { type: 'boolean' },
+      hide_layers_button_in_view_mode: { type: 'boolean' },
       layers: { type: 'array' },
       hide_HA_Header: { type: 'boolean' },
       hide_HA_Sidebar: { type: 'boolean' },
@@ -551,6 +561,7 @@ const dashboardApiMethods = {
       defaultTab: 'default_tab',
       activeTab: 'active_tab',
       hideTabsWhenSingle: 'hide_tabs_when_single',
+      hideTabBarInViewMode: 'hide_tab_bar_in_view_mode',
       tabsAutoReturnEnabled: 'tabs_auto_return_enabled',
       tabsAutoReturnTab: 'tabs_auto_return_tab',
       tabsAutoReturnDelay: 'tabs_auto_return_delay',
@@ -562,6 +573,7 @@ const dashboardApiMethods = {
       layersEnabled: 'layers_enabled',
       enable_layers: 'layers_enabled',
       layersButtonDetails: 'layers_button_details',
+      hideLayersButtonInViewMode: 'hide_layers_button_in_view_mode',
       showLayerButtonDetails: 'layers_button_details',
       show_layer_button_details: 'layers_button_details',
       hideHAHeader: 'hide_HA_Header',

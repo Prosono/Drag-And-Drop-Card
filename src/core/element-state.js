@@ -17,7 +17,9 @@ export function initializeDragAndDropCardInstance(instance) {
   instance.activeLayerIds = [];
   instance.layersEnabled = false;
   instance.layersButtonDetails = false;
+  instance.hideLayersButtonInViewMode = false;
   instance.tabsSize = 100;
+  instance.hideTabBarInViewMode = false;
   instance.tabsAutoReturnEnabled = false;
   instance.tabsAutoReturnTab = '';
   instance.tabsAutoReturnDelay = 5 * 60 * 1000;

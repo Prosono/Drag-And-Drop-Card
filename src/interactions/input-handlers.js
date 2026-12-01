@@ -171,9 +171,13 @@ const inputInteractionMethods = {
 
 
   _installTouchPan_() {
-    if (!this.cardContainer || this.__touchPanCleanup) return;
-    this.cardContainer.style.touchAction = 'none';
+    if (!this.editMode || !this.cardContainer || this.__touchPanCleanup) return;
     this.__touchPanCleanup = installTouchPan(this);
+  },
+
+  _uninstallTouchPan_() {
+    this.__touchPanCleanup?.();
+    this.__touchPanCleanup = null;
   },
 
   _isTypingTarget_(targetOrEvent) {

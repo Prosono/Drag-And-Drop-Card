@@ -294,6 +294,7 @@ const dashboardSettingsMethods = {
     const rngYtOpacity       = modal.querySelector('#ddc-youtube-opacity');
     const outYtOpacity       = modal.querySelector('#ddc-youtube-opacity-out');
     const selTabsPosition    = modal.querySelector('#ddc-setting-tabsPosition');
+    const chkHideTabBarInViewMode = modal.querySelector('#ddc-setting-hideTabBarInViewMode');
     modal.querySelector('#ddc-open-sidebar-from-tabs')?.addEventListener('click', () => activateSettingsTab('sidebar'));
     const tabStyleInputs = tabStyleFields.map(([key]) => [key, modal.querySelector(`#ddc-tab-style-${key}`)]);
     const tabShadowInput = modal.querySelector('#ddc-tab-style-shadow');
@@ -358,6 +359,8 @@ const dashboardSettingsMethods = {
     let sidebarSettingsCommitted = false;
     const chkLayersEnabled   = modal.querySelector('#ddc-setting-layersEnabled');
     const chkLayersButtonDetails = modal.querySelector('#ddc-setting-layersButtonDetails');
+    const chkHideLayersButtonInViewMode = modal.querySelector('#ddc-setting-hideLayersButtonInViewMode');
+    if (chkHideLayersButtonInViewMode) chkHideLayersButtonInViewMode.checked = !!this.hideLayersButtonInViewMode;
     const layersListEl       = modal.querySelector('#ddc-layers-list');
     const newLayerNameInput  = modal.querySelector('#ddc-new-layer-name');
     const addLayerBtn        = modal.querySelector('#ddc-add-layer-btn');
@@ -580,6 +583,7 @@ const dashboardSettingsMethods = {
         layersListEl.style.opacity = enabled ? '1' : '.6';
       }
       if (chkLayersButtonDetails) chkLayersButtonDetails.disabled = !enabled;
+      if (chkHideLayersButtonInViewMode) chkHideLayersButtonInViewMode.disabled = !enabled;
       if (newLayerNameInput) newLayerNameInput.disabled = !enabled;
       if (addLayerBtn) addLayerBtn.disabled = !enabled;
     };
@@ -1277,6 +1281,7 @@ const dashboardSettingsMethods = {
     };
     writeParticleControlsFromConfig();
     if (selTabsPosition) selTabsPosition.value = this._normalizeTabsPosition_(this.tabsPosition || 'top');
+    if (chkHideTabBarInViewMode) chkHideTabBarInViewMode.checked = !!this.hideTabBarInViewMode;
     if (chkTabsCenterOnCanvas) chkTabsCenterOnCanvas.checked = !!this.tabsCenterOnCanvas;
     if (rngTabsSize && inpTabsSize) {
       const syncTabsSize = (raw) => {
@@ -3120,6 +3125,7 @@ const dashboardSettingsMethods = {
         this.outerGridBufferCells = newOuterGridBufferCells;
         this.layersEnabled = newLayersEnabled;
         this.layersButtonDetails = newLayersButtonDetails;
+        this.hideLayersButtonInViewMode = !!chkHideLayersButtonInViewMode?.checked;
         this.dashboardThemeEnabled = newDashboardThemeEnabled;
         this.dashboardTheme = newDashboardTheme;
         this.dashboardThemeOverrideAllDesign = newDashboardThemeOverrideAllDesign;
@@ -3152,6 +3158,7 @@ const dashboardSettingsMethods = {
         this._resizeContainer?.();
         this._applyAutoScale?.();
         this.tabsPosition = newTabsPosition;
+        this.hideTabBarInViewMode = !!chkHideTabBarInViewMode?.checked;
         this.tabsSize = newTabsSize;
         this.tabsCenterOnCanvas = !!chkTabsCenterOnCanvas?.checked;
         this.tabsStyle = newTabsStyle;
@@ -3171,6 +3178,7 @@ const dashboardSettingsMethods = {
           this._config.options = {
             ...(this._config.options || {}),
             tabs_position: this.tabsPosition,
+            hide_tab_bar_in_view_mode: this.hideTabBarInViewMode,
             tabs_size: this.tabsSize,
             tabs_center_on_canvas: this.tabsCenterOnCanvas,
             tabs_style: normalizeTabStyle(this.tabsStyle),
@@ -3187,10 +3195,12 @@ const dashboardSettingsMethods = {
             card_overflow: newCardOverflow,
             layers_enabled: !!this.layersEnabled,
             layers_button_details: !!this.layersButtonDetails,
+            hide_layers_button_in_view_mode: this.hideLayersButtonInViewMode,
             layers: this._cloneJson_(normalizedLayers),
           };
         }
         this._config.tabs_position = this.tabsPosition;
+        this._config.hide_tab_bar_in_view_mode = this.hideTabBarInViewMode;
         this._config.tabs_center_on_canvas = this.tabsCenterOnCanvas;
         this._config.tabs_size = this.tabsSize;
         this._config.tabs_style = normalizeTabStyle(this.tabsStyle);
@@ -3206,6 +3216,7 @@ const dashboardSettingsMethods = {
         this._config.sidebar_cards = this._cloneJson_(this.sidebarCards);
         this._config.layers_enabled = !!this.layersEnabled;
         this._config.layers_button_details = !!this.layersButtonDetails;
+        this._config.hide_layers_button_in_view_mode = this.hideLayersButtonInViewMode;
         this._config.layers = this._cloneJson_(normalizedLayers);
         this._setDashboardLayers_(normalizedLayers, { refresh: true, persist: true });
         this._syncTabsPlacement_?.();

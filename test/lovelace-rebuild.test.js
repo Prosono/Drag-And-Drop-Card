@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCardRebuildHandler, dispatchInternalRebuild } from '../src/cards/lovelace-rebuild.js';
 import { installCardBuilderMethods } from '../src/cards/card-renderer.js';
+import { installCoreMethods } from '../src/core/element-api.js';
 import { installInternalLovelaceRebuildBoundary } from '../src/dashboard/shell-bindings.js';
 
 function fixture() {
@@ -17,6 +18,7 @@ function fixture() {
     _cloneCardConfig_: value => structuredClone(value),
   };
   installCardBuilderMethods(host);
+  old.parentElement = wrap;
   const event = { composedPath: () => [old, wrap, container], stopPropagation() {} };
   return { old, wrap, host, event };
 }
@@ -85,4 +87,69 @@ test('a failed rebuild can be retried by a later request', async () => {
   await handle(event);
   await handle(event);
   assert.equal(attempts, 2);
+});
+
+for (const registration of ['before mounting', 'after mounting']) {
+  test(`a custom card registered ${registration} recovers without an ll-rebuild event`, async (t) => {
+    const { host, wrap, old } = fixture();
+    const originalRegistry = globalThis.customElements;
+    let define;
+    const defined = new Promise(resolve => { define = resolve; });
+    let waits = 0;
+    globalThis.customElements = {
+      whenDefined(tag) {
+        assert.equal(tag, 'late-card');
+        waits++;
+        return defined;
+      },
+    };
+    t.after(() => { globalThis.customElements = originalRegistry; });
+    installCoreMethods(host);
+    const replacement = { localName: 'late-card', style: {} };
+    let creations = 0;
+    host._createCard = async () => { creations++; return replacement; };
+    old.dispatchEvent = () => {};
+
+    wrap.isConnected = false;
+    host._rebuildOnce(old);
+    assert.equal(waits, 0);
+    if (registration === 'before mounting') define();
+    wrap.isConnected = true;
+    host._rebuildOnce(old);
+    host._rebuildOnce(old);
+    assert.equal(waits, 1);
+    if (registration === 'after mounting') define();
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(creations, 1);
+    assert.equal(wrap.firstElementChild, replacement);
+    assert.equal(host.activeTab, 'climate');
+  });
+}
+
+test('a definition watcher shares an in-flight rebuild and ignores stale config', async (t) => {
+  const { host, old, wrap, event } = fixture();
+  const originalRegistry = globalThis.customElements;
+  let define;
+  const defined = new Promise(resolve => { define = resolve; });
+  globalThis.customElements = { whenDefined: () => defined };
+  t.after(() => { globalThis.customElements = originalRegistry; });
+  installCoreMethods(host);
+  let creations = 0;
+  old.dispatchEvent = () => {};
+  host._createCard = async () => { creations++; return { style: {} }; };
+  host._rebuildOnce(old);
+
+  const other = fixture();
+  installCoreMethods(other.host);
+  other.host._createCard = host._createCard;
+  other.old.dispatchEvent = () => {};
+  other.host._rebuildOnce(other.old);
+  other.wrap.dataset.cfg = '{"type":"tile"}';
+
+  define();
+  await createCardRebuildHandler(host)(event);
+  assert.equal(creations, 1);
+  assert.notEqual(wrap.firstElementChild, old);
+  assert.equal(other.wrap.firstElementChild, other.old);
 });
