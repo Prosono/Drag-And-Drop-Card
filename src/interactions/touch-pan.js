@@ -1,11 +1,4 @@
-// Inspect the composed path so controls nested inside HA/custom-card shadow
-// roots keep their drag gestures. This is separate from keyboard/typing checks.
-const DRAG_CONTROLS = 'ha-control-slider, ha-control-circular-slider, ha-slider, input[type="range"], [role="slider"]';
-export function isTouchDragControl(event) {
-  return (event.composedPath?.() || []).some(node => node?.matches?.(DRAG_CONTROLS));
-}
-
-// Touch has one owner: drag to pan, or hold empty edit canvas before drawing.
+// In edit mode, drag the canvas to pan or hold it before drawing a selection.
 export function installTouchPan(host) {
   const container = host.cardContainer;
   const pointers = new Map();
@@ -109,12 +102,14 @@ export function installTouchPan(host) {
       left: xTarget?.scrollLeft || 0, top: yTarget?.scrollTop || 0 });
   };
   const down = event => {
+    // Native scrolling supplies momentum and lets embedded cards claim their
+    // own gestures in view mode, including controls in closed shadow roots.
+    if (!host.editMode) return;
     if (event.pointerType !== 'touch' || (!inside(event) && !gesture)) return;
     if (host._isInHaEditorPreview?.()) return;
     // Decide ownership at pointerdown and keep it until release, even if the
     // finger leaves the control or another finger lands on blank canvas.
-    if (!gesture && (delegatedPointers.size || onEditCard(event)
-      || isTouchDragControl(event) || host._isTypingTarget_?.(event))) {
+    if (!gesture && (delegatedPointers.size || onEditCard(event) || host._isTypingTarget_?.(event))) {
       delegatedPointers.add(event.pointerId);
       suppressUntil = 0;
       host.__clearPressTimer?.();
@@ -146,12 +141,7 @@ export function installTouchPan(host) {
     timer = setTimeout(() => {
       clearHold();
       if (gesture !== holdGesture || gesture.mode !== 'pending' || pointers.size !== 1
-        || !host.isConnected || host._canEditDashboard_?.() === false) return;
-      if (!host.editMode) {
-        gesture.mode = 'blocked';
-        host._toggleEditMode(true);
-        return;
-      }
+        || !host.editMode || !host.isConnected || host._canEditDashboard_?.() === false) return;
       if (!host._gridCanvas) { gesture.mode = 'blocked'; return; }
       gesture.mode = 'area';
       host.__touchAreaSelecting = true;
@@ -211,7 +201,7 @@ export function installTouchPan(host) {
     }
   };
   const click = event => {
-    if (!inside(event)) return;
+    if (!host.editMode || !inside(event)) return;
     if (event.type === 'contextmenu' && gesture) { stop(event); return; }
     if ((gesture && gesture.mode !== 'pending') || (Date.now() < suppressUntil && event.detail !== 0)) stop(event);
   };
@@ -251,8 +241,8 @@ export function installTouchPan(host) {
     if (gesture.mode !== 'pending' && event.cancelable) event.preventDefault();
   };
   const compatibilityMouse = event => {
-    if (!gesture && (delegatedPointers.size || onEditCard(event)
-      || isTouchDragControl(event) || host._isTypingTarget_?.(event))) return;
+    if (!host.editMode) return;
+    if (!gesture && (delegatedPointers.size || onEditCard(event) || host._isTypingTarget_?.(event))) return;
     if (inside(event) && (event.sourceCapabilities?.firesTouchEvents
       || Date.now() - (host.__lastCanvasTouch || 0) < 1000)) stop(event);
   };

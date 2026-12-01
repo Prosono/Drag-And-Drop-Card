@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDashboardApiMethods } from '../src/dashboard/api.js';
+import { installLayerMethods } from '../src/layout/layers.js';
 import { installTabsLayoutMethods } from '../src/layout/tabs.js';
 
 class TabsApiHarness extends EventTarget {
@@ -31,6 +32,7 @@ class TabsApiHarness extends EventTarget {
 }
 const stubs = Object.getOwnPropertyDescriptors(TabsApiHarness.prototype);
 installDashboardApiMethods(TabsApiHarness.prototype);
+installLayerMethods(TabsApiHarness.prototype);
 installTabsLayoutMethods(TabsApiHarness.prototype);
 Object.defineProperties(TabsApiHarness.prototype, stubs);
 
@@ -162,4 +164,61 @@ test('a superseded slow navigation cannot emit a stale completion event', async 
   assert.equal(h.activeTab, 'climate');
   assert.equal(staleResult.active_tab, 'climate');
   assert.deepEqual(events.map((event) => event.detail.tabId), ['climate']);
+});
+
+test('dashboard links wait for startup, target the requested card, and control layers', async (t) => {
+  const windowBefore = globalThis.window;
+  const storageBefore = globalThis.localStorage;
+  const browser = new EventTarget();
+  browser.location = { hash: '#ddc-tab=climate&ddc-layers=none&ddc-key=test-tabs' };
+  const stored = new Map();
+  globalThis.window = browser;
+  globalThis.localStorage = { setItem: (key, value) => stored.set(key, value) };
+  const dashboard = new TabsApiHarness();
+  const other = new TabsApiHarness();
+  other.storageKey = 'other';
+  t.after(() => {
+    dashboard._detachDashboardNavigationListeners_();
+    other._detachDashboardNavigationListeners_();
+    if (windowBefore === undefined) delete globalThis.window;
+    else globalThis.window = windowBefore;
+    if (storageBefore === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = storageBefore;
+  });
+  const events = observe(dashboard);
+  for (const card of [dashboard, other]) {
+    card.isConnected = true;
+    card.layersEnabled = true;
+    card.layers = [{ id: 'all' }, { id: 'day' }];
+    card.activeLayerIds = ['all'];
+    card._attachDashboardNavigationListeners_();
+    assert.equal(card.activeTab, 'lights');
+    card.__booted = true;
+    card._applyPendingDashboardNavigation_();
+  }
+  await Promise.resolve();
+
+  assert.equal(dashboard.activeTab, 'climate');
+  assert.equal(events[0].detail.reason, 'url');
+  assert.deepEqual(dashboard.activeLayerIds, []);
+  assert.equal(stored.get('ddc_layers_test-tabs'), '[]');
+  assert.equal(dashboard._isWrapVisibleForActiveLayers_({ dataset: { layerIds: '["all"]' } }), false);
+  assert.equal(dashboard._isWrapVisibleForActiveLayers_({ dataset: {} }), true);
+  assert.equal(other.activeTab, 'lights');
+  assert.deepEqual(other.activeLayerIds, ['all']);
+
+  browser.location.hash = '#ddc-layers=all&ddc-key=test-tabs';
+  browser.dispatchEvent(new Event('location-changed'));
+  assert.deepEqual(dashboard.activeLayerIds, ['all', 'day']);
+  assert.deepEqual(other.activeLayerIds, ['all']);
+
+  browser.location.hash = '#ddc-tab=Home';
+  browser.dispatchEvent(new Event('hashchange'));
+  assert.equal(dashboard.activeTab, 'climate');
+
+  dashboard._detachDashboardNavigationListeners_();
+  browser.location.hash = '#ddc-tab=home';
+  browser.dispatchEvent(new Event('popstate'));
+  assert.equal(dashboard.activeTab, 'climate');
+  assert.equal(other.activeTab, 'home');
 });

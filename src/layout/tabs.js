@@ -11,6 +11,7 @@ import { normalizeTabsSize } from '../core/config-normalization.js';
 const DEFAULT_TABS_AUTO_RETURN_DELAY = 5 * 60 * 1000;
 const MIN_TABS_AUTO_RETURN_DELAY = 60 * 1000;
 const MAX_TABS_AUTO_RETURN_DELAY = 24 * 60 * 60 * 1000;
+const DASHBOARD_NAVIGATION_EVENTS = ['hashchange', 'location-changed', 'popstate'];
 const TAB_AUTO_RETURN_ACTIVITY_EVENTS = [
   'mousemove',
   'mousedown',
@@ -170,6 +171,46 @@ const tabsLayoutMethods = {
     this._resetTabsAutoReturnTimer_?.();
   },
 
+  _attachDashboardNavigationListeners_() {
+    if (this.__dashboardNavigationHandler || typeof window === 'undefined') return;
+    this.__dashboardNavigationHandler = () => {
+      this.__dashboardNavigationPending = true;
+      this._applyPendingDashboardNavigation_();
+    };
+    for (const event of DASHBOARD_NAVIGATION_EVENTS) {
+      window.addEventListener(event, this.__dashboardNavigationHandler);
+    }
+    this.__dashboardNavigationHandler();
+  },
+
+  _detachDashboardNavigationListeners_() {
+    if (!this.__dashboardNavigationHandler) return;
+    for (const event of DASHBOARD_NAVIGATION_EVENTS) {
+      window.removeEventListener(event, this.__dashboardNavigationHandler);
+    }
+    this.__dashboardNavigationHandler = null;
+    this.__dashboardNavigationPending = false;
+  },
+
+  _applyPendingDashboardNavigation_() {
+    if (!this.__dashboardNavigationPending || !this.isConnected || !this.__booted || this.__booting) return;
+    if (typeof window === 'undefined' || this._isInHaEditorPreview?.()) return;
+    const route = this._getCurrentDashboardUrlPath_?.() ?? null;
+    if (this.__storageDashboardRoute !== undefined && route !== this.__storageDashboardRoute) return;
+    this.__dashboardNavigationPending = false;
+    const hash = window.location?.hash || '';
+    if (!hash) return;
+    const params = new URLSearchParams(hash.slice(1));
+    if (params.has('ddc-key') && params.get('ddc-key') !== this.storageKey) return;
+    const layers = params.get('ddc-layers');
+    if (layers === 'all' || layers === 'none') this._setAllLayersVisible_?.(layers === 'all');
+    const tabId = params.get('ddc-tab');
+    if (!tabId || !this.tabs?.some(tab => tab.id === tabId)) return;
+    this._switchActiveTab_(tabId, { reason: 'url' }).catch((err) => {
+      console.warn('[ddc:tabs] Could not switch to the linked tab', err);
+    });
+  },
+
   _syncWrapperTabAssignmentsFromActiveLayout_() {
     const primaryKey = this._getPrimaryResponsiveLayoutKey_?.() || 'desktop_landscape';
     const layoutKey = this._activeResponsiveLayoutKey || primaryKey;
@@ -194,9 +235,14 @@ const tabsLayoutMethods = {
   },
 
   _shouldRenderTabBar_() {
+    if (!this.editMode && this.hideTabBarInViewMode) return false;
     const tabs = Array.isArray(this.tabs) ? this.tabs : [];
     const shouldRenderTabs = !!tabs.length && !(tabs.length === 1 && this.hideTabsWhenSingle);
-    return shouldRenderTabs || !!this._hasLayerMenu_?.();
+    return shouldRenderTabs || this._shouldRenderLayersButton_();
+  },
+
+  _shouldRenderLayersButton_() {
+    return !!this._hasLayerMenu_?.() && (this.editMode || !this.hideLayersButtonInViewMode);
   },
 
   _syncTabsSize_() {
@@ -227,18 +273,20 @@ const tabsLayoutMethods = {
     return JSON.stringify([
       this.tabs, this.tabsPosition, this.tabsSize, this.tabsStyle,
       !!this.hideTabsWhenSingle, !!this._isSidebarNavigationActive_?.(),
-      !!this._hasLayerMenu_?.(), this.layers, !!this.__layersMenuOpen,
+      this._shouldRenderTabBar_(), this._shouldRenderLayersButton_(), this.layers, !!this.__layersMenuOpen,
     ]);
   },
 
   _updateActiveTabSelection_() {
     const bar = this.tabsBar;
+    const visible = this._shouldRenderTabBar_();
     if (!bar || this.__renderedTabsBar !== bar
       || this.__renderedTabsSignature !== this._tabRenderSignature_()
-      || !bar.querySelector?.('.ddc-tabs-scroller')) {
+      || (visible && !bar.querySelector?.('.ddc-tabs-scroller'))) {
       this._renderTabs();
       return;
     }
+    if (!visible) return;
     let activeButton;
     for (const button of bar.querySelectorAll('.ddc-tab')) {
       const selected = button.dataset.tabId === this.activeTab;
@@ -258,7 +306,7 @@ const tabsLayoutMethods = {
     this.__renderedTabsSignature = null;
     this._syncTabsSize_?.();
     const tabs = Array.isArray(this.tabs) ? this.tabs : [];
-    const hasLayerMenu = !!this._hasLayerMenu_?.();
+    const hasLayerMenu = this._shouldRenderLayersButton_();
     const sidebarNavActive = !!this._isSidebarNavigationActive_?.();
     const shouldRenderTabs = !!tabs.length && !(tabs.length === 1 && this.hideTabsWhenSingle);
     const previousScrollHost = bar.querySelector?.('.ddc-tabs-scroller') || bar;
@@ -269,6 +317,7 @@ const tabsLayoutMethods = {
       this._syncTabsPlacement_?.();
       this._closeLayersMenu_?.({ render: false });
       bar.style.display = 'none';
+      bar.innerHTML = '';
       this.rootEl?.classList?.remove?.('ddc-tabs-left-layout');
       this.rootEl?.classList?.remove?.('ddc-tabs-bottom-layout');
       this.rootEl?.classList?.remove?.('ddc-fixed-canvas-tabs');
@@ -282,6 +331,8 @@ const tabsLayoutMethods = {
       try { this.removeAttribute?.('ddc-bottom-tabs-fixed-canvas'); } catch {}
       try { this.removeAttribute?.('ddc-tabs-edit-canvas'); } catch {}
       this._renderSidebar_?.();
+      this.__renderedTabsBar = bar;
+      this.__renderedTabsSignature = this._tabRenderSignature_();
       return;
     }
     bar.style.display = '';
@@ -338,7 +389,7 @@ const tabsLayoutMethods = {
       });
       tabScroller.appendChild(btn);
     }
-    this._appendLayersMenuToTabs_?.(tabScroller, { panelHost: bar });
+    if (hasLayerMenu) this._appendLayersMenuToTabs_?.(tabScroller, { panelHost: bar });
     this.__renderingTabs = false;
     this._syncTabsPlacement_?.();
     this._renderSidebar_?.();

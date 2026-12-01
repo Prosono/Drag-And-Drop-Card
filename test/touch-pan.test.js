@@ -42,8 +42,8 @@ function setup(t, editMode = true) {
   const hold = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
   return { host, scroll, emit, hold, cleanup, handlers, timers, frames, frame, batch: () => { autoFrame = false; }, rings: () => rings, created: () => created };
 }
-for (const edit of [true, false]) test(`one finger pans diagonally with editMode=${edit} without creating cards`, t => {
-  const f = setup(t, edit);
+test('one finger pans diagonally in edit mode without creating cards', t => {
+  const f = setup(t);
   f.emit('pointerdown');
   f.emit('pointermove', 60, 30);
   assert.deepEqual(f.scroll, { scrollLeft: 140, scrollTop: 270 });
@@ -62,12 +62,6 @@ test('hold on empty edit canvas arms selection; drag and release creates the cho
   assert.deepEqual(f.created(), { x: 20, y: 30, w: 50, h: 60 });
   assert.deepEqual(f.scroll, { scrollLeft: 100, scrollTop: 200 });
   assert.equal(f.host.__touchAreaSelecting, false);
-});
-test('view-mode hold enters editing but does not immediately start drawing', t => {
-  const f = setup(t, false); f.emit('pointerdown'); f.hold();
-  assert.equal(f.host.editMode, true);
-  f.emit('pointermove', 30, 30); f.emit('pointerup', 30, 30);
-  assert.equal(f.created(), null);
 });
 test('tapping cards stays available, holding cards or restricted canvas never arms creation', t => {
   const f = setup(t); f.host.empty = false; f.emit('pointerdown'); f.hold(); f.emit('pointerup');
@@ -140,8 +134,8 @@ test('separate horizontal and vertical scrollers move together in edit mode', t 
   f.emit('pointerup', 40, 70);
 });
 
-test('view-mode pan does not jump back after an external scroll adjustment', t => {
-  const f = setup(t, false);
+test('edit-mode pan does not jump back after an external scroll adjustment', t => {
+  const f = setup(t);
   f.emit('pointerdown', 100, 100);
   f.emit('pointermove', 80, 80);
   assert.equal(f.scroll.scrollTop, 220);
@@ -318,14 +312,6 @@ test('a canvas pan stays owned even when the finger crosses a card', t => {
   assert.deepEqual(f.scroll, { scrollLeft: 180, scrollTop: 270 });
 });
 
-test('view-mode dragging over cards still pans', t => {
-  const f = setup(t, false);
-  const extra = { composedPath: () => [{ matches: selector => selector.includes('.card-wrapper') }, f.host.cardContainer] };
-  f.emit('pointerdown', 100, 100, 1, extra);
-  f.emit('pointermove', 20, 30, 1, extra);
-  assert.deepEqual(f.scroll, { scrollLeft: 180, scrollTop: 270 });
-});
-
 test('card selection responds to touch pointerdown and leaves resize controls alone', t => {
   const f = setup(t);
   installInteractBehaviorMethods(f.host);
@@ -345,48 +331,46 @@ test('card selection responds to touch pointerdown and leaves resize controls al
   assert.equal(f.host._selection.size, 0);
 });
 
-for (const selector of ['ha-control-slider', 'ha-control-circular-slider', 'ha-slider', 'input[type="range"]', '[role="slider"]']) {
-  test(`${selector} keeps its complete gesture in view mode, including nested shadow content`, t => {
+for (const hit of ['canvas', 'built-in slider', 'custom card with no exposed drag control']) {
+  test(`view mode leaves the complete gesture on ${hit} to the browser and card`, t => {
     const f = setup(t, false);
-    const control = { matches: selectors => selectors.split(', ').includes(selector) };
-    const nested = { composedPath: () => [{}, {}, control, {}, f.host.cardContainer] };
-    assert.equal(f.emit('pointerdown', 100, 100, 1, nested).stopped, undefined);
-    assert.equal(f.emit('touchstart', 100, 100, 1, nested).stopped, undefined);
-    f.hold();
-    // The drag continues even when subsequent events target blank canvas.
-    for (const type of ['pointermove', 'touchmove', 'mousedown', 'mousemove']) {
-      const event = f.emit(type, 20, 30, 1, { touches: [{ clientX: 20, clientY: 30 }], sourceCapabilities: { firesTouchEvents: true } });
+    const card = { matches: selector => selector.includes('.card-wrapper') };
+    const slider = { matches: selector => selector.includes('ha-control-slider') };
+    const path = hit === 'canvas' ? [] : hit === 'built-in slider' ? [slider, card] : [card];
+    const extra = {
+      composedPath: () => [...path, f.host.cardContainer],
+      sourceCapabilities: { firesTouchEvents: true },
+      touches: [{ clientX: 20, clientY: 30 }],
+      detail: 1,
+    };
+    for (const type of ['pointerdown', 'touchstart', 'pointermove', 'touchmove', 'mousedown', 'mousemove',
+      'pointerup', 'touchend', 'mouseup', 'click']) {
+      const event = f.emit(type, type.includes('move') ? 20 : 100, 30, 1, extra);
       assert.equal(event.stopped, undefined, type);
       assert.equal(event.prevented, undefined, type);
     }
-    assert.equal(f.emit('pointerup', 20, 30).stopped, undefined);
-    assert.equal(f.emit('touchend', 20, 30, 1, { touches: [] }).stopped, undefined);
-    assert.equal(f.emit('click', 20, 30, 1, { ...nested, detail: 1 }).stopped, undefined);
+    f.hold();
     assert.deepEqual(f.scroll, { scrollLeft: 100, scrollTop: 200 });
     assert.equal(f.host.editMode, false);
     assert.equal(f.rings(), 0);
     assert.equal(f.created(), null);
-    f.emit('pointerdown'); f.emit('pointermove', 20, 30);
-    assert.deepEqual(f.scroll, { scrollLeft: 180, scrollTop: 270 });
   });
 }
 
-test('a slider touch after panning is accepted, but crossing a slider during a pan does not transfer ownership', t => {
-  const f = setup(t, false);
-  const control = { matches: selectors => selectors.includes('ha-control-slider') };
-  const extra = { composedPath: () => [control, f.host.cardContainer], detail: 1 };
+test('view mode accepts taps immediately after leaving an edit-mode pan', t => {
+  const f = setup(t);
   f.emit('pointerdown');
-  assert.equal(f.emit('pointermove', 20, 30, 1, extra).stopped, true);
+  f.emit('pointermove', 20, 30);
   f.emit('pointerup');
-  assert.equal(f.emit('click', 20, 30, 1, extra).stopped, true);
-  assert.equal(f.emit('pointerdown', 100, 100, 2, extra).stopped, undefined);
-  f.emit('pointerup', 100, 100, 2, extra);
+  f.host.editMode = false;
+  const extra = { detail: 1, sourceCapabilities: { firesTouchEvents: true } };
+  assert.equal(f.emit('mousedown', 100, 100, 2, extra).stopped, undefined);
   assert.equal(f.emit('click', 100, 100, 2, extra).stopped, undefined);
 });
 
 for (const finish of ['pointercancel', 'touchcancel', 'blur']) {
-  test(`delegated slider gesture releases ownership on ${finish}`, t => {
-    const f = setup(t, false);
+  test(`edit-mode card gesture releases ownership on ${finish}`, t => {
+    const f = setup(t);
     const extra = { composedPath: () => [{ matches: () => true }, f.host.cardContainer] };
     f.emit('pointerdown', 100, 100, 1, extra);
     f.emit(finish);
@@ -395,8 +379,8 @@ for (const finish of ['pointercancel', 'touchcancel', 'blur']) {
   });
 }
 
-test('second finger cannot turn an active slider adjustment into a canvas pan', t => {
-  const f = setup(t, false);
+test('second finger cannot turn an edit-mode card drag into a canvas pan', t => {
+  const f = setup(t);
   const extra = { composedPath: () => [{ matches: () => true }, f.host.cardContainer] };
   f.emit('pointerdown', 100, 100, 1, extra);
   assert.equal(f.emit('pointerdown', 200, 100, 2).stopped, undefined);

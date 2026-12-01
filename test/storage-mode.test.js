@@ -166,7 +166,7 @@ class LoadHarness extends StorageHarness {
   _readRuntimeLayoutCache_() { assert.fail('Lovelace must not resurrect cached cards'); }
   _loadLayoutFromBackend() { assert.fail('Lovelace must not load the backend'); }
   _setDashboardPackages_() {}
-  _applyImportedOptions() {}
+  _applyImportedOptions(options) { this.appliedOptions = options; }
   _normalizeResponsiveViewportProfiles_(value) { return value || {}; }
   _normalizeResponsiveLayouts_(cards) { return { desktop_landscape: cards }; }
   _getRequestedResponsiveProfile_() { return 'desktop'; }
@@ -195,6 +195,65 @@ test('initial load and deletion in Lovelace mode ignore stale backend and browse
   h.__lastSetConfigSource = { ...config(), cards: [] };
   await h._initialLoad(true, { preserveExistingOnEmpty: true });
   assert.deepEqual(h.built, []);
+});
+
+for (const source of ['backend', 'browser', 'pending import']) {
+  test(`canvas settings survive reload from the ${source} snapshot`, async () => {
+    const h = new LoadHarness();
+    h.__lastSetConfigSource = {
+      ...config('backend'),
+      container_size_mode: 'preset',
+      container_fixed_width: 800,
+      container_fixed_height: 600,
+      container_background: '#123123',
+      background_mode: 'particles',
+      grid: 20,
+    };
+    h._config = { ...h.__lastSetConfigSource, grid: 30 };
+    h._backendOK = source === 'backend';
+    const canvas = {
+      container_size_mode: 'fixed_custom',
+      container_fixed_width: 2000,
+      container_fixed_height: 1200,
+      container_background: '',
+      background_mode: 'none',
+      apply_background_to_page: false,
+    };
+    const snapshot = JSON.parse(JSON.stringify({ options: { ...canvas, grid: 10 }, cards: [card()] }));
+    h._readLocalLayoutSnapshot_ = () => source === 'backend' ? null : snapshot;
+    h._loadLayoutFromBackend = async () => snapshot;
+    h._hasPendingDashboardReplacement_ = () => source === 'pending import';
+
+    await h._initialLoad(true);
+
+    assert.deepEqual(h.appliedOptions, { ...canvas, grid: 20 });
+  });
+}
+
+test('settings use browser storage when the DDC backend is unavailable', async () => {
+  const h = new StorageHarness('backend');
+  h._backendOK = false;
+  h._exportableOptions = () => ({ container_size_mode: 'fixed_custom', background_mode: 'none' });
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const stored = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { setItem: (key, value) => stored.set(key, value) },
+  });
+  try {
+    await h._persistDashboardSettings_();
+
+    assert.deepEqual(JSON.parse(stored.get('ddc_local_layout_test')).options, {
+      storage_key: 'layout_test',
+      container_size_mode: 'fixed_custom',
+      background_mode: 'none',
+    });
+    assert.equal(h.__dirty, false);
+    assert.deepEqual(h.calls, ['lovelace/config', 'lovelace/config/save']);
+  } finally {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  }
 });
 
 class ConfigHarness extends StorageHarness {

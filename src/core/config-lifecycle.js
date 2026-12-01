@@ -63,6 +63,8 @@ const setConfigMethods = {
       // Keep previous to detect real key changes
       const prevKey = this.storageKey;
       const previousActiveTab = this.activeTab;
+      const previousHideTabBar = this.hideTabBarInViewMode;
+      const previousHideLayersButton = this.hideLayersButtonInViewMode;
       const storageIdentity = this._resolveIncomingDashboardStorageIdentity_?.(config) || {
         key: this._deriveStorageKeyFromConfig_(config),
         anonymous: false,
@@ -85,6 +87,7 @@ const setConfigMethods = {
       const storageScopeChanged = keyChanged || dashboardRouteChanged || reloadStorageConfig;
       this.__storageDashboardRoute = dashboardRoute;
       if (storageScopeChanged) {
+        if (keyChanged || dashboardRouteChanged) this.__dashboardNavigationPending = true;
         // Home Assistant may reuse the same custom-card element while moving
         // between dashboards. Cancel every delayed/in-flight operation that
         // belongs to the previous storage scope before applying the new one.
@@ -224,9 +227,11 @@ const setConfigMethods = {
       }
       this.layersEnabled = !!(config.layers_enabled ?? config.enable_layers ?? false);
       this.layersButtonDetails = !!(config.layers_button_details ?? config.show_layer_button_details ?? config.layersButtonDetails ?? false);
+      this.hideLayersButtonInViewMode = !!config.hide_layers_button_in_view_mode;
       this._setDashboardLayers_(config.layers || [], { refresh: false });
       this.defaultTab         = config.default_tab || (this.tabs[0]?.id ?? 'default');
       this.hideTabsWhenSingle = (config.hide_tabs_when_single !== false);
+      this.hideTabBarInViewMode = !!config.hide_tab_bar_in_view_mode;
       this.tabsAutoReturnEnabled = !!config.tabs_auto_return_enabled;
       this.tabsAutoReturnDelay = this._normalizeTabsAutoReturnDelay_(config.tabs_auto_return_delay);
       this.tabsAutoReturnTab = this._resolveTabsAutoReturnTarget_(config.tabs_auto_return_tab);
@@ -308,6 +313,9 @@ const setConfigMethods = {
 
       this._updateStoreBadge();
       if (this.cardContainer) this._toggleEditMode(false);
+      if (previousHideTabBar !== this.hideTabBarInViewMode || previousHideLayersButton !== this.hideLayersButtonInViewMode) {
+        this._renderTabs?.();
+      }
 
       // Only rebuild from storage on first boot or when storage_key changes.
       // For normal config tweaks, just reflow with the new options.

@@ -137,10 +137,14 @@ const editModeMethods = {
     },
 
   _toggleEditMode(force = null) {
-    try { this.__cancelTouchGesture?.(); } catch {}
+    const entering = (force === null) ? !this.editMode : !!force;
+    if (entering) {
+      try { this.__cancelTouchGesture?.(); } catch {}
+    } else {
+      this._uninstallTouchPan_?.();
+    }
     try { this.__clearPressTimer?.(); } catch {}
   
-    const entering = (force === null) ? !this.editMode : !!force;
     if (entering && !this._canEditDashboard_()) return false;
     const editModeChanged = entering !== !!this.editMode;
     const wasOff   = !this.editMode && entering;
@@ -291,6 +295,7 @@ const editModeMethods = {
     if (entering) this._applyEditorAppearance_?.();
     else this._clearEditorAppearance_?.();
     if (entering) {
+      this._installTouchPan_?.();
       try { this._computeHaTopGutter_?.(); } catch {}
       try { this._syncToolbarFollowPosition_?.(); } catch {}
     }
@@ -308,7 +313,6 @@ const editModeMethods = {
     }
     try { this._syncViewportPreviewUI_?.(); } catch {}
     this._syncEmptyStateUI?.();
-    if (this.cardContainer?.style) this.cardContainer.style.touchAction = 'none';
     this.cardContainer?.classList.toggle('grid-on', this.editMode);
     this.cardContainer?.classList.toggle('ddc-editing-connectors', this.editMode);
   
@@ -398,6 +402,9 @@ const editModeMethods = {
       }
     } catch {}
   
+    if (editModeChanged && (this.hideTabBarInViewMode || this.hideLayersButtonInViewMode)) {
+      try { this._renderTabs?.(); } catch {}
+    }
     // === Ensure the drag area renders fully on edit-mode toggle ===
     // In dynamic mode with auto‑resize off, the container does not
     // recompute its dimensions until a card is moved.  This can result
@@ -522,6 +529,7 @@ const editModeMethods = {
     let ring  = null;
     let startX = 0, startY = 0;
     let activePointerId = null;
+    let activeTouch = false;
   
     const pointers = new Set();
     const clearTimer = () => {
@@ -530,6 +538,7 @@ const editModeMethods = {
       ring?.remove();
       ring = null;
       activePointerId = null;
+      activeTouch = false;
     };
     const cancelGesture = () => { clearTimer(); pointers.clear(); };
     const onGlobalPointerDown = (e) => {
@@ -544,6 +553,7 @@ const editModeMethods = {
     // ---- handlers -----------------------------------------------------------
     const onPointerDown = (e) => {
       if (this.__touchPanActive) { clearTimer(); return; }
+      if (e.pointerType === 'touch' && this.editMode) return;
       // A second finger cancels the entire gesture, including outside the canvas.
       if (pointers.size > 1 || e.isPrimary === false) { clearTimer(); return; }
       if (!this.editMode && !this._canEditDashboard_()) { clearTimer(); return; }
@@ -553,9 +563,11 @@ const editModeMethods = {
   
       // Only trigger on empty space *within this container*
       if (!within(e.target) || isOverCard(e)) return;
+      if (e.pointerType === 'touch' && this._emptySpaceAt_?.(e.clientX, e.clientY) === false) return;
   
       clearTimer();
       activePointerId = e.pointerId;
+      activeTouch = e.pointerType === 'touch';
       startX = e.clientX; startY = e.clientY;
       this.__lastHoldX = startX; this.__lastHoldY = startY;
   
@@ -571,12 +583,20 @@ const editModeMethods = {
       }, HOLD_MS);
     };
   
+    const checkDrift = (x, y) => {
+      ring?.move(x, y);
+      if (Math.abs(x - startX) > DRIFT_PX || Math.abs(y - startY) > DRIFT_PX) clearTimer();
+    };
     const onPointerMove = (e) => {
-      if (timer == null || e.pointerId !== activePointerId) return;
-      ring?.move(e.clientX, e.clientY);
-      if (Math.abs(e.clientX - startX) > DRIFT_PX || Math.abs(e.clientY - startY) > DRIFT_PX) {
-        clearTimer();
-      }
+      if (timer !== null && e.pointerId === activePointerId) checkDrift(e.clientX, e.clientY);
+    };
+    const onTouchMove = (e) => {
+      if (!activeTouch) return;
+      if (e.touches.length !== 1) { cancelGesture(); return; }
+      checkDrift(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const onTouchEnd = (e) => {
+      if (activeTouch && (e.type === 'touchcancel' || e.touches.length === 0)) cancelGesture();
     };
   
     const onPointerUpOrCancel = (e) => {
@@ -606,6 +626,9 @@ const editModeMethods = {
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true, capture: true });
     window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true, capture: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true, capture: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true, capture: true });
     window.addEventListener('contextmenu', onContextMenu);
   
     cont.addEventListener('dblclick', onDblClick);
@@ -624,6 +647,9 @@ const editModeMethods = {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUpOrCancel, true);
       window.removeEventListener('pointercancel', onPointerUpOrCancel, true);
+      window.removeEventListener('touchmove', onTouchMove, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchEnd, true);
       window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('lostpointercapture', cancelGesture, true);
       window.removeEventListener('blur', cancelGesture);

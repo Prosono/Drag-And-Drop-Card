@@ -5,6 +5,12 @@
  * underlying saved card entries.
  */
 
+function layerOptionMeta(mode, active) {
+  if (mode === 'all') return active ? 'All layers visible' : 'Show every layer';
+  if (mode === 'none') return active ? 'All layers hidden' : 'Hide every layer';
+  return active ? 'Visible' : 'Hidden';
+}
+
 /* Dashboard layer normalization, state, and layer menu helpers. */
 const layerMethods = {
   _normalizeLayerId_(value, fallback = 'layer') {
@@ -211,6 +217,13 @@ const layerMethods = {
     };
   },
 
+  _setAllLayersVisible_(visible) {
+    if (!this._hasLayerMenu_()) return;
+    const { layers, allActive, activeIds } = this._getLayerSelectionSummary_();
+    if (visible ? allActive : !activeIds.length) return;
+    this._setActiveLayerIds_(visible ? layers.map(layer => layer.id) : []);
+  },
+
   _removeLayerMenuDismissHandlers_() {
     try {
       if (this.__sidebarLayerPositionHandler) {
@@ -283,23 +296,24 @@ const layerMethods = {
     const panelMeta = this.shadowRoot.querySelector?.('.ddc-layer-menu-head span');
     if (panelMeta) panelMeta.textContent = total ? `${activeCount} of ${total} active` : 'No layers';
     this.shadowRoot.querySelectorAll?.('.ddc-layer-option').forEach((btn) => {
-      const isAll = btn.dataset.layerOption === 'all';
-      const isActive = isAll ? allActive : activeSet?.has?.(btn.dataset.layerId);
+      const mode = btn.dataset.layerOption;
+      const isActive = mode === 'all' ? allActive : mode === 'none' ? !activeCount : activeSet?.has?.(btn.dataset.layerId);
       btn.classList.toggle('active', !!isActive);
       btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
       const meta = btn.querySelector?.('.ddc-layer-option-meta');
-      if (meta) meta.textContent = isAll ? (isActive ? 'All layers visible' : 'Show every layer') : (isActive ? 'Visible' : 'Hidden');
+      if (meta) meta.textContent = layerOptionMeta(mode, isActive);
     });
   },
 
   _createLayerOptionButton_(option = {}) {
+    const mode = option.mode || 'layer';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `ddc-layer-option ${option.active ? 'active' : ''}`.trim();
     btn.setAttribute('role', 'menuitemcheckbox');
     btn.setAttribute('aria-checked', option.active ? 'true' : 'false');
-    btn.dataset.layerOption = option.id === '__all__' ? 'all' : 'layer';
-    if (option.id !== '__all__') btn.dataset.layerId = option.id;
+    btn.dataset.layerOption = mode;
+    if (mode === 'layer') btn.dataset.layerId = option.id;
     btn.style.setProperty('--ddc-layer-accent', option.color || 'var(--primary-color, #8b5cf6)');
   
     const icon = document.createElement('ha-icon');
@@ -314,7 +328,7 @@ const layerMethods = {
     label.textContent = option.label || option.id || 'Layer';
     const meta = document.createElement('small');
     meta.className = 'ddc-layer-option-meta';
-    meta.textContent = option.id === '__all__' ? (option.active ? 'All layers visible' : 'Show every layer') : (option.active ? 'Visible' : 'Hidden');
+    meta.textContent = layerOptionMeta(mode, option.active);
     copy.append(label, meta);
     btn.appendChild(copy);
   
@@ -326,13 +340,11 @@ const layerMethods = {
   
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const { layers, activeSet } = this._getLayerSelectionSummary_?.() || {};
-      if (!Array.isArray(layers) || !layers.length) return;
-      if (option.id === '__all__') {
-        this._setActiveLayerIds_(layers.map((layer) => layer.id));
+      if (mode !== 'layer') {
+        this._setAllLayersVisible_(mode === 'all');
         return;
       }
-      const next = new Set(activeSet || []);
+      const { activeSet: next } = this._getLayerSelectionSummary_();
       if (next.has(option.id)) next.delete(option.id);
       else next.add(option.id);
       this._setActiveLayerIds_(Array.from(next));
@@ -455,11 +467,17 @@ const layerMethods = {
       }
   
       panel.appendChild(this._createLayerOptionButton_({
-        id: '__all__',
-        label: sidebar ? 'Show all' : 'All',
+        mode: 'all',
+        label: 'Show all',
         icon: 'mdi:layers-triple-outline',
         color: 'var(--primary-color, #8b5cf6)',
         active: allActive,
+      }));
+      panel.appendChild(this._createLayerOptionButton_({
+        mode: 'none',
+        label: 'Hide all',
+        icon: 'mdi:layers-off-outline',
+        active: !activeIds.length,
       }));
   
       layers.forEach((layer) => {

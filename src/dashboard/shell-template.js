@@ -4342,6 +4342,10 @@ export function getDashboardShellTemplate() {
         isolation: isolate; z-index: 0; -webkit-touch-callout: none;
         user-select: none;
       }
+      .ddc-root.ddc-edit-mode-active > .ddc-scale-outer,
+      .card-container.grid-on{
+        touch-action:none;
+      }
       .ddc-root.ddc-auto-scale-settling > .ddc-scale-outer,
       .ddc-root.ddc-auto-scale-settling > .card-container,
       .ddc-root.ddc-auto-scale-settling .card-wrapper{

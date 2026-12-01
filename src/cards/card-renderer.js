@@ -5,6 +5,8 @@
  * rebuilt when needed, and coordinates sidebar/card-mod rebuild behavior.
  */
 
+import { watchForLovelaceCardDefinition } from './lovelace-rebuild.js';
+
 const raf = () => new Promise((resolve) => {
   const scheduler = typeof requestAnimationFrame === 'function'
     ? requestAnimationFrame
@@ -1281,7 +1283,8 @@ const cardBuilderMethods = {
           await this._openSmartPicker('edit', cfg, async (newCfg) => {
             const cleanCfg = this._sanitizeCardConfigForStorage_(newCfg || {});
             try { this._rememberHtmlCardConfigOverride_?.(cfg, cleanCfg); } catch {}
-            await this._replaceEditedCardElement_(wrap, cleanCfg);
+            const editedCard = await this._replaceEditedCardElement_(wrap, cleanCfg);
+            watchForLovelaceCardDefinition(this, editedCard);
             try { this._updateCardConfigAcrossResponsiveLayouts_?.(wrap.dataset.layoutCardId, cleanCfg); } catch {}
             this._resizeContainer?.();
   

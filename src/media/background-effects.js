@@ -811,6 +811,8 @@ const backgroundEffectsMethods = {
       }
       finalConf = applyPointerInteractivity(JSON.parse(JSON.stringify(finalConf || conf)));
 
+      // Settings or a restored snapshot can replace this mount while the script loads.
+      if (this.__particlesHost !== host || el.parentNode !== host || !el.isConnected) return;
 
       // Scope getElementById to the shadow root just for the *synchronous* init call.
       this._withScopedDocument_(() => {
@@ -830,8 +832,8 @@ const backgroundEffectsMethods = {
       }
     };
 
-    apply();
     this.__particlesHost = host;
+    apply();
   },
 
   _destroyParticles_() {
